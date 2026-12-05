@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ui/Hud.h"
 #include "ui/MenuScreen.h"
 #include "world/InputState.h"
 
@@ -10,11 +11,10 @@ class UIRenderer;
 class World;
 
 /**
- * @brief Główna klasa aplikacji: okno, pętla główna i przełączanie ekranów (stanów).
+ * @brief Główna klasa aplikacji: okno, pętla główna i przełączanie ekranów (menu / gra).
  *
- * Stany: Menu -> Playing -> GameOver -> Menu. Sama rozgrywka (gracz, wrogowie, sektory)
- * żyje w klasie World, a Game tylko ją uruchamia, dostarcza sterowanie i rysuje interfejs.
- * Game odpowiada też za zapis checkpointu na dysk.
+ * Game odpowiada za rzeczy "dookoła" rozgrywki: okno, klawisze i stany.
+ * Samą sceną 3D zajmuje się World.
  */
 class Game {
 public:
@@ -36,20 +36,16 @@ private:
 
     void handleKey(int key, int action);
     void applyMenuAction(MenuAction action);
-    void startGame(int sector);
-    void returnToMenu();
 
     InputState readInput() const;
-    void saveCheckpointIfNew();
-
     void update(double dt);
-    void render(double time);
+    void render();
 
     GLFWwindow* window_ = nullptr;
     std::unique_ptr<UIRenderer> ui_;
     std::unique_ptr<World> world_;
     MenuScreen menu_;
+    Hud hud_;
 
     State state_ = State::Menu;
-    int lastCheckpointSector_ = 0;  // 0 = brak zapisu; wczytywane z pliku przy starcie gry
 };

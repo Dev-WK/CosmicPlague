@@ -1,8 +1,6 @@
 #include "core/Game.h"
 
-#include "ui/Hud.h"
 #include "ui/UIRenderer.h"
-#include "world/Checkpoint.h"
 #include "world/World.h"
 
 #include <glad/glad.h>
@@ -12,14 +10,9 @@
 
 #include <algorithm>
 #include <stdexcept>
-#include <string>
 
 #ifndef CP_ASSETS_DIR
 #define CP_ASSETS_DIR "assets"
-#endif
-
-#ifndef CP_SAVE_DIR
-#define CP_SAVE_DIR "saves"
 #endif
 
 namespace {
@@ -28,11 +21,9 @@ constexpr int kWindowWidth = 1280;
 constexpr int kWindowHeight = 720;
 constexpr const char* kWindowTitle = "Cosmic Plague";
 
-// Przy bardzo długiej klatce (np. przeciągnięcie okna) nie przeskakujemy w czasie -
-// pociski mogłyby wtedy "przelecieć" przez wrogów bez kolizji.
+// Najdłuższy krok symulacji. Po przeciągnięciu okna dt bywa ogromne,
+// a bez limitu statek "skoczyłby" od razu na drugą stronę ekranu.
 constexpr double kMaxFrameTime = 1.0 / 30.0;
-
-const std::string kCheckpointFile = std::string(CP_SAVE_DIR) + "/checkpoint.txt";
 
 }  // namespace
 
@@ -79,19 +70,17 @@ Game::Game() {
         ui_ = std::make_unique<UIRenderer>(CP_ASSETS_DIR);
         world_ = std::make_unique<World>(CP_ASSETS_DIR);
     } catch (...) {
-        world_.reset();  // zasoby OpenGL trzeba zwolnić, póki istnieje kontekst
+        world_.reset();
         ui_.reset();
         glfwDestroyWindow(window_);
         glfwTerminate();
         throw;
     }
-
-    lastCheckpointSector_ = checkpoint::load(kCheckpointFile);
-    menu_.setContinueSector(lastCheckpointSector_);
 }
 
 Game::~Game() {
-    world_.reset();  // zasoby OpenGL muszą zostać zwolnione, zanim zniknie kontekst
+    // zasoby OpenGL muszą zostać zwolnione, zanim zniknie kontekst
+    world_.reset();
     ui_.reset();
     if (window_) {
         glfwDestroyWindow(window_);
@@ -116,11 +105,11 @@ void Game::run() {
         }
 
         const double now = glfwGetTime();
-        const double dt = now - previous;
+        const double dt = std::min(now - previous, kMaxFrameTime);
         previous = now;
 
         update(dt);
-        render(now);
+        render();
         glfwSwapBuffers(window_);
     }
 }
@@ -143,15 +132,16 @@ void Game::handleKey(int key, int action) {
             applyMenuAction(menu_.takeAction());
             break;
         case State::Playing:
-            // Ruch i strzał czytamy co klatkę w readInput(); tu tylko zdarzenia jednorazowe.
             if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS) {
-                returnToMenu();
+                state_ = State::Menu;  // Esc w grze wraca do menu
             }
             break;
         case State::GameOver:
+            // Po końcu gry Enter (lub Esc) wraca do menu. Spacji tu nie używamy, bo to klawisz strzału
+            // i gracz mógłby przypadkiem od razu zamknąć ekran.
             if (action == GLFW_PRESS && (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER ||
                                          key == GLFW_KEY_ESCAPE)) {
-                returnToMenu();
+                state_ = State::Menu;
             }
             break;
         case State::Quit:
@@ -162,10 +152,8 @@ void Game::handleKey(int key, int action) {
 void Game::applyMenuAction(MenuAction action) {
     switch (action) {
         case MenuAction::StartGame:
-            startGame(1);
-            break;
-        case MenuAction::Continue:
-            startGame(lastCheckpointSector_);
+            world_->start();
+            state_ = State::Playing;
             break;
         case MenuAction::Quit:
             state_ = State::Quit;
@@ -173,16 +161,6 @@ void Game::applyMenuAction(MenuAction action) {
         case MenuAction::None:
             break;
     }
-}
-
-void Game::startGame(int sector) {
-    world_->start(sector);
-    state_ = State::Playing;
-}
-
-void Game::returnToMenu() {
-    menu_.setContinueSector(lastCheckpointSector_);  // CONTINUE mogło się właśnie odblokować
-    state_ = State::Menu;
 }
 
 InputState Game::readInput() const {
@@ -195,47 +173,39 @@ InputState Game::readInput() const {
     return input;
 }
 
-void Game::saveCheckpointIfNew() {
-    // Zapisujemy tylko postęp do przodu - nowa gra od sektora 1 nie kasuje wcześniejszego zapisu.
-    if (world_->checkpointSector() > lastCheckpointSector_) {
-        lastCheckpointSector_ = world_->checkpointSector();
-        checkpoint::save(kCheckpointFile, lastCheckpointSector_);
-    }
-}
-
 void Game::update(double dt) {
     if (state_ != State::Playing) return;
 
-    world_->update(static_cast<float>(std::min(dt, kMaxFrameTime)), readInput());
-    saveCheckpointIfNew();
+    world_->update(static_cast<float>(dt), readInput());
 
-    if (world_->phase() == World::Phase::GameOver) {
+    if (world_->isGameOver()) {
         state_ = State::GameOver;
     }
 }
 
-void Game::render(double time) {
+void Game::render() {
     int fbWidth = 0;
     int fbHeight = 0;
     glfwGetFramebufferSize(window_, &fbWidth, &fbHeight);
 
-    const bool inGame = (state_ == State::Playing || state_ == State::GameOver);
-
-    // W grze tło ma kolor mgły (horyzont), w menu - ciemny granat.
-    const glm::vec3 clear = inGame ? World::backgroundColor() : glm::vec3(0.02f, 0.02f, 0.07f);
-    glClearColor(clear.r, clear.g, clear.b, 1.0f);
+    glClearColor(0.02f, 0.02f, 0.07f, 1.0f);  // ciemne tło kosmosu
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
+    // Scenę 3D widać podczas gry i po jej końcu (pod napisem GAME OVER).
+    const bool inGame = (state_ == State::Playing || state_ == State::GameOver);
     if (inGame) {
-        world_->render(fbWidth, fbHeight);   // scena 3D
+        world_->render(fbWidth, fbHeight);
     }
 
-    // Interfejs zawsze na wierzchu, po scenie 3D.
+    // Interfejs zawsze na końcu, na wierzchu sceny 3D.
     ui_->begin(fbWidth, fbHeight);
-    if (state_ == State::Menu) {
-        menu_.render(*ui_, time);
-    } else if (inGame) {
-        drawHud(*ui_, *world_);
+    if (inGame) {
+        hud_.render(*ui_, world_->score(), world_->lives());
+        if (state_ == State::GameOver) {
+            hud_.renderGameOver(*ui_, world_->score());
+        }
+    } else {
+        menu_.render(*ui_);
     }
     ui_->end();
 }
