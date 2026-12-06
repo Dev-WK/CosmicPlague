@@ -3,20 +3,20 @@
 #include "entities/Entity.h"
 
 /**
- * @brief Wrogi statek: leci z horyzontu prosto w stronę gracza (wzdłuż osi Z) i obraca się wokół własnej osi.
+ * @brief Wróg: pojawia się przy horyzoncie i leci prosto na gracza (w stronę +Z).
  *
- * Znika, gdy minie gracza. To najprostszy przykład encji - wzorzec do tworzenia nowych typów wrogów
- * (szybsi, zygzakujący, wymagający kilku trafień...).
+ * Wróg znika (kill), gdy minie gracza i kamerę. Trafienie pociskiem lub zderzenie ze statkiem
+ * oznacza kill() wywołane przez World.
  */
 class Enemy : public Entity {
 public:
-    /** @param speed prędkość lotu w stronę gracza (jednostki/s); rośnie z numerem sektora */
-    Enemy(const Mesh* mesh, const glm::vec3& position, float speed);
+    /** @brief Z, w którym pojawiają się wrogowie (daleko, przy końcu siatki). */
+    static constexpr float kStartZ = -60.0f;
+
+    Enemy(const Mesh* mesh, float x, float z, float speed);
 
     void update(float dt) override;
-    glm::mat4 modelMatrix() const override;
 
 private:
-    float speed_;
-    float spinDegrees_ = 0.0f;
+    float speed_;  // prędkość lotu w stronę gracza (jednostki/s)
 };

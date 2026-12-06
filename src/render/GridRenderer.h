@@ -5,15 +5,17 @@
 #include <glad/glad.h>
 
 /**
- * @brief Świetlna siatka na płaszczyźnie XZ (Y = 0), po której porusza się statek.
+ * @brief Siatka rysowana w prawdziwych współrzędnych 3D na płaszczyźnie Y = 0.
  *
- * Siatka składa się z linii biegnących w głąb sceny ("tory") oraz poprzecznych.
- * Linie poprzeczne przesuwają się w stronę kamery - to daje wrażenie lotu do przodu.
- * Rysowana jest w prawdziwych współrzędnych 3D, więc perspektywa sama zmniejsza ją ku horyzontowi.
+ * Składa się z linii biegnących w głąb ekranu i linii poprzecznych. Perspektywa sama
+ * powiększa linie w miarę zbliżania do kamery. Siatka jest generowana raz w konstruktorze.
+ *
+ * Wrażenie lotu do przodu: linie poprzeczne przesuwają się w stronę kamery (update),
+ * a linie podłużne stoją w miejscu.
  */
 class GridRenderer {
 public:
-    /** @brief Odległość między liniami; wrogowie lecą dokładnie wzdłuż torów (co kSpacing). */
+    /** @brief Odstęp między liniami (jednostki świata). */
     static constexpr float kSpacing = 2.5f;
 
     GridRenderer();
@@ -22,16 +24,19 @@ public:
     GridRenderer(const GridRenderer&) = delete;
     GridRenderer& operator=(const GridRenderer&) = delete;
 
-    /** @param speed prędkość przesuwania linii poprzecznych (jednostki na sekundę) */
-    void update(float dt, float speed);
+    /** @brief Przesuwa linie poprzeczne w stronę kamery o dt sekund. */
+    void update(float dt);
 
-    /** @brief Rysuje siatkę podanym shaderem (flat) - kolor i macierze ustawia wołający. */
+    /**
+     * @brief Rysuje siatkę.
+     * @param shader aktywny shader flat (ustawione uView, uProjection, uColor); uModel ustawia ta funkcja
+     */
     void draw(const Shader& shader) const;
 
 private:
     GLuint vao_ = 0;
     GLuint vbo_ = 0;
-    GLsizei lengthwiseVertices_ = 0;  // linie wzdłuż osi Z (stałe)
-    GLsizei crosswiseVertices_ = 0;   // linie wzdłuż osi X (przesuwane)
-    float scroll_ = 0.0f;
+    GLsizei vertexCount_ = 0;      // liczba wierzchołków wszystkich linii (po dwa na linię)
+    GLsizei longVertexCount_ = 0;  // ile z nich to linie podłużne (reszta to poprzeczne)
+    float offset_ = 0.0f;          // o ile linie poprzeczne są przesunięte w stronę kamery
 };
