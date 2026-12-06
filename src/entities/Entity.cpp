@@ -2,24 +2,19 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
-Entity::Entity(Type type, const Mesh* mesh, const glm::vec3& position, const glm::vec3& halfSize,
+Entity::Entity(const Mesh* mesh, const glm::vec3& position, const glm::vec3& scale,
                const glm::vec3& color)
-    : type_(type),
-      mesh_(mesh),
-      position_(position),
-      halfSize_(halfSize),
-      visualScale_(halfSize),
-      color_(color) {}
+    : position_(position), scale_(scale), color_(color), mesh_(mesh) {}
 
 glm::mat4 Entity::modelMatrix() const {
-    return glm::translate(glm::mat4(1.0f), position_) * glm::scale(glm::mat4(1.0f), visualScale_);
+    // Kolejność czytamy od prawej: najpierw skala, potem przesunięcie na miejsce obiektu.
+    return glm::translate(glm::mat4(1.0f), position_) * glm::scale(glm::mat4(1.0f), scale_);
 }
 
 void Entity::draw(const Shader& shader) const {
-    if (!visible() || mesh_ == nullptr) return;
+    if (mesh_ == nullptr) return;
 
     shader.setMat4("uModel", modelMatrix());
     shader.setVec3("uColor", color_);
-    shader.setFloat("uGlow", glow_);
     mesh_->draw();
 }

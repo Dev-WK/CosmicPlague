@@ -5,7 +5,7 @@
 
 #include <vector>
 
-/** @brief Pojedynczy wierzchołek modelu: pozycja i normalna (normalna jest potrzebna do oświetlenia Phonga). */
+/** @brief Wierzchołek modelu: pozycja i normalna (normalna jest potrzebna do oświetlenia Phonga). */
 struct Vertex {
     glm::vec3 position;
     glm::vec3 normal;
@@ -14,9 +14,11 @@ struct Vertex {
 /**
  * @brief Model 3D wgrany na kartę graficzną (VAO + VBO).
  *
- * Model składa się z trójkątów (3 kolejne wierzchołki = 1 trójkąt). Obiekt można
- * przenosić, ale nie kopiować - posiada zasoby OpenGL i zwalnia je w destruktorze.
- * Mesh tworzymy dopiero po zainicjalizowaniu OpenGL (po utworzeniu okna).
+ * Mesh nie zna swojego położenia - gdzie i jak go narysować, mówi macierz modelu
+ * ustawiana w shaderze (patrz Entity::draw). Dzięki temu jeden Mesh może służyć
+ * wielu obiektom naraz (np. wszystkim wrogom).
+ *
+ * Wierzchołki rysowane są jako trójkąty (GL_TRIANGLES), po 3 na ścianę.
  */
 class Mesh {
 public:
@@ -28,7 +30,7 @@ public:
     Mesh(Mesh&& other) noexcept;
     Mesh& operator=(Mesh&& other) noexcept;
 
-    /** @brief Rysuje model aktywnym shaderem. */
+    /** @brief Rysuje model aktualnie aktywnym shaderem. */
     void draw() const;
 
 private:

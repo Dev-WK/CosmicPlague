@@ -1,18 +1,14 @@
 #version 330 core
 
-// Shader jednokolorowy - używany do rysowania siatki (linii).
+// Shader jednokolorowy - używany do linii siatki.
 
 layout (location = 0) in vec3 aPos;
 
-uniform mat4 uModel;
-uniform mat4 uView;
-uniform mat4 uProjection;
-
-out float vViewDist;   // odległość od kamery - potrzebna do mgły
+uniform mat4 uModel;        // model -> świat
+uniform mat4 uView;         // świat -> kamera (glm::lookAt)
+uniform mat4 uProjection;   // kamera -> ekran (glm::perspective)
 
 void main()
 {
-    vec4 viewPos = uView * uModel * vec4(aPos, 1.0);
-    vViewDist = length(viewPos.xyz);
-    gl_Position = uProjection * viewPos;
+    gl_Position = uProjection * uView * uModel * vec4(aPos, 1.0);
 }
