@@ -3,41 +3,30 @@
 #include "entities/Entity.h"
 
 /**
- * @brief Statek gracza: porusza się tylko w poziomie (oś X), przechyla się na zakrętach i strzela na wprost.
- *
- * Sterowanie: World przekazuje kierunek (-1..1) przez setMoveInput(), a ruch jest wygładzany
- * (statek przyspiesza i hamuje płynnie, a nie skokowo). Przechył modelu zależy od prędkości bocznej.
+ * @brief Statek gracza: porusza się tylko w lewo i w prawo oraz strzela na wprost.
  */
 class Player : public Entity {
 public:
-    /** @brief Statek nie wyleci poza ten zakres (siatka sięga dalej, ale gracz zostaje w polu gry). */
+    /** @brief Statek nie wyjedzie poza ten zakres w osi X. */
     static constexpr float kLimitX = 6.0f;
 
     explicit Player(const Mesh* mesh);
 
-    /** @brief Ustawia kierunek ruchu: -1 = lewo, 0 = stój, +1 = prawo. */
+    /** @brief Kierunek ruchu: -1 = lewo, 0 = stoi, 1 = prawo. Ustawiane co klatkę z klawiatury. */
     void setMoveInput(float direction) { moveInput_ = direction; }
 
     void update(float dt) override;
-    glm::mat4 modelMatrix() const override;
-    bool visible() const override;
 
     /**
-     * @brief Czy w tej klatce statek ma oddać strzał?
-     * @param fireHeld czy gracz trzyma klawisz strzału; strzał jest możliwy co kFireInterval sekund
+     * @brief Próba strzału. Zwraca true, jeśli od ostatniego strzału minęło dość czasu
+     * (wtedy też rozpoczyna nowe odliczanie); World tworzy wtedy pocisk.
      */
-    bool tryFire(bool fireHeld);
+    bool tryFire();
 
-    /** @brief Trafienie wroga: statek jest przez chwilę nietykalny (i migocze). */
-    void hit();
-    bool isInvulnerable() const { return invulnerableTimer_ > 0.0f; }
-
-    /** @brief Wraca na środek toru, zeruje prędkość i nietykalność (początek sektora). */
+    /** @brief Ustawia statek na środku (początek nowej gry). */
     void reset();
 
 private:
     float moveInput_ = 0.0f;
-    float velocityX_ = 0.0f;
-    float fireCooldown_ = 0.0f;
-    float invulnerableTimer_ = 0.0f;
+    float fireCooldown_ = 0.0f;  // ile sekund jeszcze trzeba czekać do kolejnego strzału
 };

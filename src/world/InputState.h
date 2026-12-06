@@ -2,9 +2,9 @@
 
 /**
  * @brief Stan sterowania w jednej klatce. Game zamienia klawisze na ten struct,
- * dzięki czemu World nie zna GLFW i nie zależy od konkretnych klawiszy.
+ * a World nic nie wie o klawiaturze ani o GLFW (łatwiej testować, łatwiej dodać np. pada).
  */
 struct InputState {
-    float moveX = 0.0f;   ///< -1 = w lewo, 0 = bez ruchu, +1 = w prawo
-    bool fire = false;    ///< true, gdy gracz trzyma klawisz strzału
+    float moveX = 0.0f;  ///< -1 = lewo, 0 = brak ruchu, 1 = prawo
+    bool fire = false;   ///< true, dopóki gracz trzyma klawisz strzału
 };

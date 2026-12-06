@@ -1,230 +1,126 @@
 #include "world/World.h"
 
-#include "entities/Bullet.h"
-#include "entities/Enemy.h"
 #include "render/MeshFactory.h"
 #include "world/CollisionManager.h"
 
 #include <glad/glad.h>
 
 #include <algorithm>
-#include <array>
 
 namespace {
 
-// --- parametry rozgrywki (tu najłatwiej dostroić trudność) ---
-constexpr int kStartLives = 3;
-constexpr int kScorePerKill = 100;
-constexpr int kScorePerSector = 500;
-constexpr float kSectorCompleteSeconds = 3.0f;   // jak długo trwa przerwa po ukończeniu sektora
+const glm::vec3 kGridColor(0.25f, 1.00f, 0.30f);  // zielona siatka
+const glm::vec3 kLightDir(-0.4f, 1.0f, 0.6f);     // kierunek DO światła (z góry, trochę z lewej i z tyłu)
 
-constexpr float kBaseEnemySpeed = 14.0f;         // prędkość wrogów w sektorze 1
-constexpr float kSpeedPerSector = 3.0f;          // o tyle szybsi są wrogowie w każdym kolejnym sektorze
-constexpr float kBaseSpawnInterval = 1.1f;       // odstęp między wrogami w sektorze 1 (s)
-constexpr float kSpawnIntervalStep = 0.1f;       // o tyle krótszy w każdym kolejnym sektorze
-constexpr float kMinSpawnInterval = 0.45f;
-
-constexpr float kSpawnZ = -90.0f;                // wrogowie pojawiają się daleko, w mgle
-constexpr float kEnemyY = 0.7f;
-constexpr int kLaneCount = 5;                    // wrogowie lecą wzdłuż 5 torów siatki
-
-constexpr float kFogNear = 35.0f;
-constexpr float kFogFar = 95.0f;
-
-// Kolor siatki zmienia się z każdym sektorem (po ostatnim zaczynamy od początku).
-const std::array<glm::vec3, 6> kGridColors = {{
-    {0.25f, 1.00f, 0.30f},   // zielony
-    {0.10f, 0.90f, 1.00f},   // cyjan
-    {1.00f, 0.90f, 0.20f},   // żółty
-    {1.00f, 0.50f, 0.10f},   // pomarańczowy
-    {0.60f, 0.35f, 1.00f},   // fiolet
-    {1.00f, 0.25f, 0.25f},   // czerwony
-}};
+constexpr int kStartLives = 3;           // tyle żyć ma gracz na początku
+constexpr int kScorePerEnemy = 100;      // punkty za zestrzelonego wroga
+constexpr float kSpawnInterval = 1.0f;   // co ile sekund pojawia się nowy wróg
+constexpr float kEnemySpeed = 14.0f;     // prędkość wrogów (jednostki/s)
+constexpr float kMuzzleOffset = 1.3f;    // o ile przed statkiem (w stronę -Z) powstaje pocisk
 
 }  // namespace
 
 World::World(const std::string& assetsDir)
-    : phong_(assetsDir + "/shaders/phong.vert", assetsDir + "/shaders/phong.frag"),
-      flat_(assetsDir + "/shaders/flat.vert", assetsDir + "/shaders/flat.frag"),
+    : modelShader_(assetsDir + "/shaders/model.vert", assetsDir + "/shaders/model.frag"),
+      flatShader_(assetsDir + "/shaders/flat.vert", assetsDir + "/shaders/flat.frag"),
       shipMesh_(meshes::createShip()),
       enemyMesh_(meshes::createEnemy()),
-      boxMesh_(meshes::createBox()) {
+      bulletMesh_(meshes::createBullet()),
+      rng_(std::random_device{}()) {
     player_ = std::make_unique<Player>(&shipMesh_);
-    start(1);
+    start();
 }
 
-glm::vec3 World::backgroundColor() { return glm::vec3(0.02f, 0.02f, 0.07f); }
-
-int World::killsRequired() const {
-    return std::min(20, 14 + sector_);   // sektor 1 = 15 wrogów, ... maksymalnie 20
-}
-
-float World::enemySpeed() const {
-    return kBaseEnemySpeed + kSpeedPerSector * static_cast<float>(sector_ - 1);
-}
-
-glm::vec3 World::gridColor() const {
-    return kGridColors[static_cast<std::size_t>(sector_ - 1) % kGridColors.size()];
-}
-
-void World::start(int sector) {
+void World::start() {
+    player_->reset();
+    enemies_.clear();
+    bullets_.clear();
     score_ = 0;
     lives_ = kStartLives;
-    checkpointSector_ = 0;
-    beginSector(sector);
-}
-
-void World::beginSector(int sector) {
-    sector_ = std::max(1, sector);
-    killsInSector_ = 0;
-    spawnTimer_ = 1.0f;          // chwila spokoju na początku sektora
-    entities_.clear();
-    player_->reset();
-    phase_ = Phase::Playing;
-}
-
-void World::completeSector() {
-    score_ += kScorePerSector;
-    checkpointSector_ = sector_ + 1;    // checkpoint = kolejny, właśnie odblokowany sektor
-    entities_.clear();                  // plansza jest sprzątana na czas przerwy
-    phase_ = Phase::SectorComplete;
-    phaseTimer_ = kSectorCompleteSeconds;
+    spawnTimer_ = 1.0f;  // pierwszy wróg pojawia się po sekundzie
 }
 
 void World::update(float dt, const InputState& input) {
-    switch (phase_) {
-        case Phase::Playing:
-            updatePlaying(dt, input);
-            break;
+    if (isGameOver()) return;
 
-        case Phase::SectorComplete:
-            // Gracz może się jeszcze ruszać, ale nikt nie strzela i nikt nie leci.
-            player_->setMoveInput(input.moveX);
-            player_->update(dt);
-            grid_.update(dt, enemySpeed());
-            phaseTimer_ -= dt;
-            if (phaseTimer_ <= 0.0f) {
-                beginSector(sector_ + 1);
-            }
-            break;
+    grid_.update(dt);
 
-        case Phase::GameOver:
-            break;   // świat zamrożony do czasu powrotu do menu
-    }
-}
-
-void World::updatePlaying(float dt, const InputState& input) {
+    // Gracz: ruch i strzał.
     player_->setMoveInput(input.moveX);
     player_->update(dt);
-    if (player_->tryFire(input.fire)) {
-        spawnBullet();
+    if (input.fire && player_->tryFire()) {
+        bullets_.push_back(std::make_unique<Bullet>(&bulletMesh_, player_->position().x,
+                                                    player_->position().z - kMuzzleOffset));
     }
 
-    // Nowy wróg co pewien czas (z losowym rozrzutem, żeby rytm nie był mechaniczny).
+    // Nowi wrogowie pojawiają się co kSpawnInterval sekund.
     spawnTimer_ -= dt;
     if (spawnTimer_ <= 0.0f) {
         spawnEnemy();
-        const float interval = std::max(
-            kMinSpawnInterval, kBaseSpawnInterval - kSpawnIntervalStep * static_cast<float>(sector_ - 1));
-        std::uniform_real_distribution<float> jitter(0.7f, 1.3f);
-        spawnTimer_ = interval * jitter(rng_);
+        spawnTimer_ = kSpawnInterval;
     }
 
-    for (auto& entity : entities_) {
-        entity->update(dt);
-    }
-
+    // Ruch wszystkich obiektów, potem kolizje, na końcu sprzątanie martwych.
+    for (auto& enemy : enemies_) enemy->update(dt);
+    for (auto& bullet : bullets_) bullet->update(dt);
     handleCollisions();
-    removeDeadEntities();
-    grid_.update(dt, enemySpeed());
-
-    if (lives_ <= 0) {
-        phase_ = Phase::GameOver;
-    } else if (killsInSector_ >= killsRequired()) {
-        completeSector();
-    }
+    removeDead();
 }
 
 void World::spawnEnemy() {
-    std::uniform_int_distribution<int> lane(0, kLaneCount - 1);
-    const float x = static_cast<float>(lane(rng_) - kLaneCount / 2) * GridRenderer::kSpacing;
-    entities_.push_back(
-        std::make_unique<Enemy>(&enemyMesh_, glm::vec3(x, kEnemyY, kSpawnZ), enemySpeed()));
-}
-
-void World::spawnBullet() {
-    // Pocisk startuje tuż przed dziobem statku.
-    const glm::vec3 muzzle = player_->position() + glm::vec3(0.0f, 0.0f, -1.6f);
-    entities_.push_back(std::make_unique<Bullet>(&boxMesh_, muzzle));
+    // Losowy tor w zakresie, w którym może poruszać się statek.
+    std::uniform_real_distribution<float> lane(-Player::kLimitX, Player::kLimitX);
+    enemies_.push_back(std::make_unique<Enemy>(&enemyMesh_, lane(rng_), Enemy::kStartZ, kEnemySpeed));
 }
 
 void World::handleCollisions() {
-    // 1. Pocisk trafia wroga: oba znikają, gracz dostaje punkty.
-    for (auto& bullet : entities_) {
-        if (!bullet->alive() || bullet->type() != Entity::Type::Bullet) continue;
-
-        for (auto& enemy : entities_) {
-            if (!enemy->alive() || enemy->type() != Entity::Type::Enemy) continue;
-
-            if (CollisionManager::intersects(*bullet, *enemy)) {
-                bullet->kill();
+    // Uwaga: dt jest ucinane w Game do 1/30 s, więc pocisk (40 j/s) i wróg (14 j/s) w jednej klatce
+    // pokonują razem mniej niż szerokość strefy kolizji i nie "przelatują" przez siebie.
+    for (auto& enemy : enemies_) {
+        for (auto& bullet : bullets_) {
+            if (enemy->isAlive() && bullet->isAlive() && CollisionManager::intersects(*enemy, *bullet)) {
                 enemy->kill();
-                score_ += kScorePerKill;
-                ++killsInSector_;
-                break;   // jeden pocisk = jeden zestrzelony wróg
+                bullet->kill();
+                score_ += kScorePerEnemy;
             }
         }
-    }
 
-    // 2. Wróg uderza w gracza: traci życie (chyba że jest chwilowo nietykalny).
-    if (player_->isInvulnerable()) return;
-
-    for (auto& enemy : entities_) {
-        if (!enemy->alive() || enemy->type() != Entity::Type::Enemy) continue;
-
-        if (CollisionManager::intersects(*player_, *enemy)) {
+        // Zderzenie ze statkiem gracza: wróg ginie, gracz traci życie.
+        if (enemy->isAlive() && CollisionManager::intersects(*enemy, *player_)) {
             enemy->kill();
-            player_->hit();
             --lives_;
-            break;
         }
     }
 }
 
-void World::removeDeadEntities() {
-    entities_.erase(std::remove_if(entities_.begin(), entities_.end(),
-                                   [](const std::unique_ptr<Entity>& e) { return !e->alive(); }),
-                    entities_.end());
-}
-
-void World::setSceneUniforms(const Shader& shader) const {
-    shader.setMat4("uView", camera_.view());
-    shader.setMat4("uProjection", camera_.projection());
-    shader.setVec3("uFogColor", backgroundColor());
-    shader.setFloat("uFogNear", kFogNear);
-    shader.setFloat("uFogFar", kFogFar);
+void World::removeDead() {
+    // Idiom "erase-remove": usuwa z wektora wszystkie obiekty, które nie żyją.
+    enemies_.erase(std::remove_if(enemies_.begin(), enemies_.end(),
+                                  [](const std::unique_ptr<Enemy>& e) { return !e->isAlive(); }),
+                   enemies_.end());
+    bullets_.erase(std::remove_if(bullets_.begin(), bullets_.end(),
+                                  [](const std::unique_ptr<Bullet>& b) { return !b->isAlive(); }),
+                   bullets_.end());
 }
 
 void World::render(int framebufferWidth, int framebufferHeight) {
-    camera_.setAspect(static_cast<float>(framebufferWidth) / static_cast<float>(framebufferHeight));
+    camera_.setAspect(static_cast<float>(framebufferWidth) /
+                      static_cast<float>(std::max(framebufferHeight, 1)));
     glEnable(GL_DEPTH_TEST);
 
-    // 1. Siatka (linie, jeden kolor)
-    flat_.use();
-    setSceneUniforms(flat_);
-    flat_.setVec3("uColor", gridColor());
-    grid_.draw(flat_);
+    // Siatka (shader flat).
+    flatShader_.use();
+    flatShader_.setMat4("uView", camera_.view());
+    flatShader_.setMat4("uProjection", camera_.projection());
+    flatShader_.setVec3("uColor", kGridColor);
+    grid_.draw(flatShader_);
 
-    // 2. Modele z oświetleniem Phonga: statek, wrogowie, pociski
-    phong_.use();
-    setSceneUniforms(phong_);
-    phong_.setVec3("uLightDir", glm::normalize(glm::vec3(-0.4f, 1.0f, 0.6f)));
-    phong_.setVec3("uViewPos", camera_.position());
-
-    if (phase_ != Phase::GameOver) {   // po przegranej statek jest zniszczony
-        player_->draw(phong_);
-    }
-    for (const auto& entity : entities_) {
-        entity->draw(phong_);
-    }
+    // Statek, wrogowie i pociski (shader z oświetleniem).
+    modelShader_.use();
+    modelShader_.setMat4("uView", camera_.view());
+    modelShader_.setMat4("uProjection", camera_.projection());
+    modelShader_.setVec3("uLightDir", glm::normalize(kLightDir));
+    player_->draw(modelShader_);
+    for (const auto& enemy : enemies_) enemy->draw(modelShader_);
+    for (const auto& bullet : bullets_) bullet->draw(modelShader_);
 }
