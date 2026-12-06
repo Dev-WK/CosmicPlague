@@ -12,12 +12,12 @@ Mesh::Mesh(const std::vector<Vertex>& vertices)
     glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices.size() * sizeof(Vertex)),
                  vertices.data(), GL_STATIC_DRAW);
 
-    // location 0 = pozycja, location 1 = normalna (zgodnie z shaderami phong.vert)
+    // location 0: pozycja, location 1: normalna (shader model.vert)
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), nullptr);
     glEnableVertexAttribArray(1);
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex),
-                          reinterpret_cast<void*>(sizeof(glm::vec3)));
+                          reinterpret_cast<const void*>(sizeof(glm::vec3)));
 
     glBindVertexArray(0);
 }
