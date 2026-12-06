@@ -1,17 +1,20 @@
 #include "render/MeshFactory.h"
 
+#include <glm/glm.hpp>
+
 #include <utility>
+#include <vector>
 
 namespace {
 
-using Vertices = std::vector<Vertex>;
-
 /**
- * Dodaje trójkąt z płaską normalną. Parametr center to punkt wewnątrz bryły:
- * jeśli normalna wskazuje do środka, odwracamy kolejność wierzchołków - dzięki temu
- * nie musimy ręcznie pilnować orientacji każdej ściany (działa dla brył wypukłych).
+ * Dodaje trójkąt z jedną normalną dla całej ściany (cieniowanie płaskie).
+ * Kolejność wierzchołków jest poprawiana tak, by normalna zawsze patrzyła
+ * na zewnątrz bryły - dzięki temu nie trzeba ręcznie pilnować kierunku obrotu.
+ * Działa dla brył wypukłych; center to dowolny punkt wewnątrz bryły.
  */
-void addTriangle(Vertices& out, glm::vec3 a, glm::vec3 b, glm::vec3 c, const glm::vec3& center) {
+void addTriangle(std::vector<Vertex>& out, glm::vec3 a, glm::vec3 b, glm::vec3 c,
+                 const glm::vec3& center) {
     glm::vec3 normal = glm::cross(b - a, c - a);
     const glm::vec3 faceCenter = (a + b + c) / 3.0f;
     if (glm::dot(normal, faceCenter - center) < 0.0f) {
@@ -24,8 +27,8 @@ void addTriangle(Vertices& out, glm::vec3 a, glm::vec3 b, glm::vec3 c, const glm
     out.push_back({c, normal});
 }
 
-/** Czworokąt (wierzchołki po kolei po obwodzie) = dwa trójkąty. */
-void addQuad(Vertices& out, const glm::vec3& a, const glm::vec3& b, const glm::vec3& c,
+/** Dodaje czworokąt jako dwa trójkąty. Wierzchołki a, b, c, d podajemy po obwodzie. */
+void addQuad(std::vector<Vertex>& out, const glm::vec3& a, const glm::vec3& b, const glm::vec3& c,
              const glm::vec3& d, const glm::vec3& center) {
     addTriangle(out, a, b, c, center);
     addTriangle(out, a, c, d, center);
@@ -36,52 +39,57 @@ void addQuad(Vertices& out, const glm::vec3& a, const glm::vec3& b, const glm::v
 namespace meshes {
 
 Mesh createShip() {
-    // Pięć punktów: dziób, dwa tylne skrzydła, górny i dolny punkt tyłu kadłuba.
+    // Cztery punkty: dziób (nose), lewe i prawe skrzydło oraz grzbiet (top) z tyłu.
+    // To czworościan, czyli najprostsza bryła 3D: cztery trójkątne ściany.
     const glm::vec3 nose(0.0f, 0.0f, -1.0f);
     const glm::vec3 left(-1.0f, 0.0f, 1.0f);
     const glm::vec3 right(1.0f, 0.0f, 1.0f);
-    const glm::vec3 top(0.0f, 0.45f, 0.6f);
-    const glm::vec3 bottom(0.0f, -0.25f, 0.6f);
-    const glm::vec3 center(0.0f, 0.05f, 0.25f);
+    const glm::vec3 top(0.0f, 0.7f, 0.4f);
+    const glm::vec3 center(0.0f, 0.175f, 0.35f);  // punkt wewnątrz bryły (średnia czterech wierzchołków)
 
-    Vertices v;
-    addTriangle(v, nose, left, top, center);       // góra, lewa strona
-    addTriangle(v, nose, top, right, center);      // góra, prawa strona
-    addTriangle(v, left, right, top, center);      // tył, górna część
-    addTriangle(v, nose, bottom, left, center);    // spód, lewa strona
-    addTriangle(v, nose, right, bottom, center);   // spód, prawa strona
-    addTriangle(v, left, bottom, right, center);   // tył, dolna część
+    std::vector<Vertex> v;
+    addTriangle(v, nose, left, top, center);    // lewa ściana
+    addTriangle(v, nose, top, right, center);   // prawa ściana
+    addTriangle(v, left, right, top, center);   // tył
+    addTriangle(v, nose, right, left, center);  // spód
     return Mesh(v);
 }
 
 Mesh createEnemy() {
-    const glm::vec3 px(1, 0, 0), nx(-1, 0, 0);
-    const glm::vec3 py(0, 1, 0), ny(0, -1, 0);
-    const glm::vec3 pz(0, 0, 1), nz(0, 0, -1);
-    const glm::vec3 center(0.0f);
+    // Ośmiościan: sześć wierzchołków na osiach i osiem trójkątnych ścian.
+    const glm::vec3 xp(1.0f, 0.0f, 0.0f), xm(-1.0f, 0.0f, 0.0f);
+    const glm::vec3 yp(0.0f, 1.0f, 0.0f), ym(0.0f, -1.0f, 0.0f);
+    const glm::vec3 zp(0.0f, 0.0f, 1.0f), zm(0.0f, 0.0f, -1.0f);
+    const glm::vec3 center(0.0f, 0.0f, 0.0f);
 
-    // Ośmiościan: każda ściana to jeden wierzchołek z osi X, jeden z Y i jeden z Z.
-    Vertices v;
-    for (const glm::vec3& x : {px, nx}) {
-        for (const glm::vec3& y : {py, ny}) {
-            for (const glm::vec3& z : {pz, nz}) {
-                addTriangle(v, x, y, z, center);
-            }
-        }
-    }
+    std::vector<Vertex> v;
+    // Górna "piramida" (cztery ściany z wierzchołkiem yp) i dolna (z wierzchołkiem ym).
+    addTriangle(v, yp, xp, zp, center);
+    addTriangle(v, yp, zp, xm, center);
+    addTriangle(v, yp, xm, zm, center);
+    addTriangle(v, yp, zm, xp, center);
+    addTriangle(v, ym, xp, zp, center);
+    addTriangle(v, ym, zp, xm, center);
+    addTriangle(v, ym, xm, zm, center);
+    addTriangle(v, ym, zm, xp, center);
     return Mesh(v);
 }
 
-Mesh createBox() {
-    const glm::vec3 center(0.0f);
+Mesh createBullet() {
+    // Sześcian z ośmiu rogów: a-d to tylna ściana (z = -1), e-h przednia (z = +1).
+    const glm::vec3 a(-1.0f, -1.0f, -1.0f), b(1.0f, -1.0f, -1.0f);
+    const glm::vec3 c(1.0f, 1.0f, -1.0f), d(-1.0f, 1.0f, -1.0f);
+    const glm::vec3 e(-1.0f, -1.0f, 1.0f), f(1.0f, -1.0f, 1.0f);
+    const glm::vec3 g(1.0f, 1.0f, 1.0f), h(-1.0f, 1.0f, 1.0f);
+    const glm::vec3 center(0.0f, 0.0f, 0.0f);
 
-    Vertices v;
-    addQuad(v, {1, -1, -1}, {1, 1, -1}, {1, 1, 1}, {1, -1, 1}, center);      // +X
-    addQuad(v, {-1, -1, -1}, {-1, -1, 1}, {-1, 1, 1}, {-1, 1, -1}, center);  // -X
-    addQuad(v, {-1, 1, -1}, {-1, 1, 1}, {1, 1, 1}, {1, 1, -1}, center);      // +Y
-    addQuad(v, {-1, -1, -1}, {1, -1, -1}, {1, -1, 1}, {-1, -1, 1}, center);  // -Y
-    addQuad(v, {-1, -1, 1}, {1, -1, 1}, {1, 1, 1}, {-1, 1, 1}, center);      // +Z
-    addQuad(v, {-1, -1, -1}, {-1, 1, -1}, {1, 1, -1}, {1, -1, -1}, center);  // -Z
+    std::vector<Vertex> v;
+    addQuad(v, a, b, c, d, center);  // tył
+    addQuad(v, e, f, g, h, center);  // przód
+    addQuad(v, a, b, f, e, center);  // dół
+    addQuad(v, d, c, g, h, center);  // góra
+    addQuad(v, a, d, h, e, center);  // lewo
+    addQuad(v, b, c, g, f, center);  // prawo
     return Mesh(v);
 }
 

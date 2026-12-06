@@ -3,11 +3,11 @@
 #include "entities/Entity.h"
 
 /**
- * @brief Pocisk gracza: leci prosto przed siebie (w stronę horyzontu) i znika za linią mgły.
+ * @brief Pocisk statku gracza: leci prosto przed siebie (w stronę -Z, do horyzontu).
  */
 class Bullet : public Entity {
 public:
-    Bullet(const Mesh* mesh, const glm::vec3& position);
+    Bullet(const Mesh* mesh, float x, float z);
 
     void update(float dt) override;
 };

@@ -2,23 +2,20 @@
 
 namespace {
 
-constexpr float kSpeed = 45.0f;     // prędkość pocisku (jednostki/s)
-constexpr float kDespawnZ = -95.0f; // za tą linią pocisk znika (poza zasięgiem widoczności)
+constexpr float kBulletSpeed = 40.0f;  // prędkość pocisku (jednostki/s) - dużo szybciej niż wrogowie
+constexpr float kBulletY = 0.35f;      // ta sama wysokość co statek
+constexpr float kEndZ = -60.0f;        // dalej pocisk znika (koniec siatki)
 
 }  // namespace
 
-Bullet::Bullet(const Mesh* mesh, const glm::vec3& position)
-    // Pocisk to wydłużony w osi Z sześcian; długość 2.0 (halfSize.z = 1.0) chroni przed
-    // "przeskoczeniem" wroga w jednej klatce.
-    : Entity(Type::Bullet, mesh, position, glm::vec3(0.12f, 0.12f, 1.0f),
-             glm::vec3(1.0f, 1.0f, 1.0f)) {   // biały - widoczny na siatce w każdym kolorze
-    glow_ = 1.0f;   // pocisk świeci własnym kolorem, bez cieniowania
-}
+Bullet::Bullet(const Mesh* mesh, float x, float z)
+    : Entity(mesh, glm::vec3(x, kBulletY, z), glm::vec3(0.12f, 0.12f, 0.5f),
+             glm::vec3(1.0f, 0.9f, 0.2f)) {}
 
 void Bullet::update(float dt) {
-    position_.z -= kSpeed * dt;   // -Z = w głąb sceny, ku horyzontowi
+    position_.z -= kBulletSpeed * dt;
 
-    if (position_.z < kDespawnZ) {
+    if (position_.z < kEndZ) {
         kill();
     }
 }

@@ -3,14 +3,13 @@
 #include "entities/Entity.h"
 
 /**
- * @brief Wykrywanie kolizji algorytmem AABB (Axis-Aligned Bounding Box).
+ * @brief Wykrywanie kolizji algorytmem AABB (Axis-Aligned Bounding Box) na płaszczyźnie XZ.
  *
- * Każda encja ma prostokątne pudełko równoległe do osi. Ponieważ cała rozgrywka toczy się na jednej
- * płaszczyźnie (Y = const), wystarczy sprawdzić nakładanie się przedziałów na dwóch osiach:
- * szerokości (X) i głębi (Z). Dwa pudełka się zderzają, gdy nakładają się na obu osiach jednocześnie.
+ * Cała rozgrywka toczy się na jednej wysokości, więc wystarczą dwa wymiary: szerokość (X) i głębokość (Z).
+ * Każdy obiekt to prostokąt wyrównany do osi, wokół jego środka.
  */
 class CollisionManager {
 public:
-    /** @return true, jeśli pudełka encji a i b nakładają się na osiach X i Z */
+    /** @brief Czy prostokąty obiektów a i b nachodzą na siebie. */
     static bool intersects(const Entity& a, const Entity& b);
 };
