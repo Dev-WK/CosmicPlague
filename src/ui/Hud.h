@@ -1,13 +1,18 @@
 #pragma once
 
 class UIRenderer;
-class World;
 
 /**
- * @brief Interfejs podczas rozgrywki: pasek u góry (wynik, sektor, życia), postęp sektora
- * oraz banery "SECTOR COMPLETE" i "GAME OVER".
+ * @brief Interfejs podczas gry (HUD): wynik, liczba żyć, podpowiedź sterowania i ekran końca gry.
  *
- * Funkcja tylko czyta stan World i rysuje tekst - nic nie zmienia w grze.
- * Wołaj ją między ui.begin() a ui.end().
+ * Hud niczego nie liczy - dostaje gotowe liczby od Game (które pobiera je ze świata gry)
+ * i tylko je rysuje. Wywołujemy go między UIRenderer::begin() a end().
  */
-void drawHud(UIRenderer& ui, const World& world);
+class Hud {
+public:
+    /** @brief Pasek na górze ekranu (wynik po lewej, życia po prawej) i podpowiedź sterowania na dole. */
+    void render(UIRenderer& ui, int score, int lives) const;
+
+    /** @brief Napis GAME OVER, końcowy wynik i podpowiedź, jak wrócić do menu. */
+    void renderGameOver(UIRenderer& ui, int score) const;
+};
